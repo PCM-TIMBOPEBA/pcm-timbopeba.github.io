@@ -61,7 +61,7 @@ const PIN=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-wid
 function meta(t){const r=ST[t.id];if(r&&r.t){const d=new Date(r.t);return `${esc(r.n||"Sem nome")} · ${d.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})} ${d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}`}return `Planilha: ${t.pl==="OK"?"OK":t.pl==="NOK"?"pendente":"sem apontamento"}`}
 const okId=x=>typeof x==="string"&&(/^[A-Za-z0-9_-]{8,64}$/.test(x)||/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(x));
 const BLANK="data:image/gif;base64,R0lGODlhAQABAAAAACw=";const fsrc=x=>x.startsWith("data:")?x:(PHC[x]||(needPh(x).catch(()=>{}),BLANK));
-function phHtml(t){const s=st(t),f=((ST[t.id]||{}).f||[]).filter(okId);return f.map((x,i)=>`<button class="thumb ${x.startsWith("data:")?"loc":""}" data-ph="${esc(t.id)}" data-i="${i}"><img data-fid="${esc(x)}" src="${esc(fsrc(x))}" alt="Foto ${esc(t.tag)}" onerror="this.style.opacity=.15"></button>`).join("")+(s==="C"&&f.length<6?`<button class="phb" data-phb="${esc(t.id)}"><span>📷</span>${f.length?"Mais uma":"Adicionar foto"}</button>`:"");}
+function phHtml(t){const s=st(t),f=((ST[t.id]||{}).f||[]).filter(okId);return f.map((x,i)=>`<button class="thumb ${x.startsWith("data:")?"loc":""}" data-ph="${esc(t.id)}" data-i="${i}"><img data-fid="${esc(x)}" src="${esc(fsrc(x))}" alt="Foto ${esc(t.tag)}" onerror="this.style.opacity=.15"></button>`).join("")+(s==="C"&&f.length<6?`<button class="phb" data-phb="${esc(t.id)}"><span>📷</span>${f.length?"Tirar outra":"Tirar foto"}</button><button class="phb" data-phg="${esc(t.id)}"><span>🖼️</span>Da galeria</button>`:"");}
 function card(t){const s=st(t),r=ST[t.id]||{},o=r.o||"";return `<article class="it s-${s}${lockOf(t)?" lk":""}" id="c-${CSS.escape?CSS.escape(t.id):t.id}" data-id="${esc(t.id)}"><div class="h"><button class="tg" data-loc="${esc(t.id)}">${PTS[t.k]&&PTS[t.k].pts[t.loc]?PIN:""}${esc(t.tag)}${ELEM[t.id]?`<span class="et"> + ${esc(BYID[ELEM[t.id]].tag)}</span>`:""}</button>${DRN(t)?`<span class="drn">DRENO</span>`:""}${t.g!=="__c"?`<span class="gp">${esc(t.g)}</span>`:""}<span class="dc">${esc(t.dc)}</span></div><div class="ds">${esc(t.ds)}</div>${elHtml(t)}<div class="sl">Status de montagem</div><div class="seg">${[["C","✓"],["A",'<b class="hf"></b>'],["P","✕"]].map(([k,i])=>`<button class="b${k} ${s===k?"on":""}${RK[k]>RK[s]?" up":""}" data-s="${k}"><i>${i}</i>${NOME[k]}</button>`).join("")}</div><div class="qs">${qInner(t)}</div><div class="ft"><span class="meta">${meta(t)}</span><button class="obb ${o?"has":""}">${o?"Observação ✎":"+ Observação"}</button></div><div class="ph">${phHtml(t)}</div><div class="lkm">${lockMsg(t)}</div><textarea class="ob" maxlength="1000" ${lockOf(t)?"readonly":""} placeholder="Escreva a observação de campo" ${o?"":"hidden"}>${esc(o)}</textarea></article>`}
 function lista(){
  const q=Q.toLowerCase();
@@ -110,6 +110,7 @@ document.addEventListener("click",e=>{
  const s=e.target.closest(".seg button");if(s){mark(s.closest(".it").dataset.id,s.dataset.s);return}
  const l=e.target.closest("[data-loc]");if(l){openFl(l.dataset.loc);return}
  const pb=e.target.closest("[data-phb]");if(pb){PHID=pb.dataset.phb;$("#fi").value="";$("#fi").click();return}
+ const pg=e.target.closest("[data-phg]");if(pg){PHID=pg.dataset.phg;$("#fg").value="";$("#fg").click();return}
  const th=e.target.closest("[data-ph]");if(th){openLb(th.dataset.ph,+th.dataset.i);return}
  const vv=e.target.closest("[data-v]");if(vv){setView(vv.dataset.v);return}
  const gt=e.target.closest("[data-goto]");if(gt){const[k,g]=gt.dataset.goto.split("|");A=k;G=g||"";F="";D="";Q="";$("#q").value="";LS.set("pcm_chk1_A",A);setView("chk");full();return}
@@ -173,7 +174,7 @@ window.addEventListener("resize",()=>{if($("#fl").classList.contains("on")){clam
 /* ---------- fotos ---------- */
 let PHID=null,LB=null;
 function shrink(file,max,q){return new Promise((ok,no)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement("canvas");c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>b?ok({b,c}):no(),"image/jpeg",q)};im.onerror=()=>{URL.revokeObjectURL(u);no()};im.src=u})}
-$("#fi").onchange=async e=>{
+$("#fi").onchange=$("#fg").onchange=async e=>{
  const file=e.target.files&&e.target.files[0],id=PHID;if(!file||!id)return;
  const btn=document.querySelector(`[data-phb="${CSS.escape(id)}"]`);if(btn)btn.classList.add("busy");
  toast("Processando foto…");
