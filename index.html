@@ -257,7 +257,9 @@ function mk(ok,ko){return new Proxy({},{get:function(_,fn){
  return function(){var a=[].slice.call(arguments);call(fn,a).then(function(r){ok&&ok(r)},function(e){ko&&ko(e)})}}})}
 window.google={script:{run:mk()}};
 if(navigator.storage&&navigator.storage.persist)try{navigator.storage.persist()}catch(e){}
-if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost"))navigator.serviceWorker.register("sw.js").catch(function(){});
+if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost")){var swHad=!!navigator.serviceWorker.controller;
+ navigator.serviceWorker.addEventListener("controllerchange",function(){if(!swHad){swHad=true;return}var go=function(){var a=document.activeElement;if(a&&a.tagName==="TEXTAREA"){a.addEventListener("blur",go,{once:true});return}location.reload()};go()});
+ navigator.serviceWorker.register("sw.js").then(function(rg){document.addEventListener("visibilitychange",function(){if(!document.hidden)try{rg.update()}catch(e){}})}).catch(function(){})}
 if(window.__INLINE)return;
 var msg=document.getElementById("bootmsg");
 function say(h){if(msg)msg.innerHTML=h}
