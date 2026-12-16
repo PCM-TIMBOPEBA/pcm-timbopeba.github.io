@@ -2,6 +2,7 @@ const ORIG=document.documentElement.outerHTML;
 const ROWS=__D.ROWS;
 const PTS=__D.PTS;
 const GRUPOS=__D.GRUPOS;
+const PROT=__D.PROT||{n:[],s:[],m:{}};
 const IMG={};const IMGV="v7";const APP_URL=window.__PWA_URL||"";
 const GS=(fn,...a)=>new Promise((ok,ko)=>{try{google.script.run.withSuccessHandler(ok).withFailureHandler(ko)[fn](...a)}catch(e){ko(e)}});
 const IMGP={};const IMN=k=>(PTS[k]&&PTS[k].img)||k;
@@ -29,11 +30,12 @@ const DID=(()=>{let d=LS.get("pcm_did","");if(!d){d="d"+Math.random().toString(3
 let CODE=LS.get("pcm_code","");let OWN=!!CODE;
 const HLIM=72*3600*1000;
 const DRN=t=>/^FV-\d{4}-02$/.test(t.tag);const ELEM={},MAIN={};T.forEach(t=>{const m=/^([FDL])E-(\d{4}-\d{2})$/.exec(t.tag);if(!m)return;const p=T.find(x=>x.k===t.k&&x.tag===m[1]+"IT-"+m[2]);if(p&&!ELEM[p.id]){ELEM[p.id]=t.id;MAIN[t.id]=p.id}});
-const ETP=[["CM","Completação mecânica","Libera após montagem concluída"],["LT","Comissionamento","Libera após completação mecânica concluída"]],PSE={};
+const ETP=[["CM","Completação mecânica","Libera após montagem concluída"],["LT","Comissionamento","Libera após completação mecânica concluída"],["PR","Protocolo",""]],PSE={};
+const ANX=id=>{const i=PROT.m[id];return i===undefined?null:{s:PROT.s[i],n:PROT.n[i]}};
 T.forEach(t=>{if(MAIN[t.id])return;ETP.forEach(([c,n])=>{const id=t.id+"|"+c;BYID[id]={k:t.k,tag:t.tag+" · "+n,ds:"",dc:t.dc,pl:"",g:"__p",id,loc:t.loc,how:t.how};PSE[id]=t.id})});
 const qOk=id=>!!(ST[id]&&ST[id].s==="C");
-function qPre(id){const b=PSE[id];return id.endsWith("|CM")?st(BYID[b])==="C":qOk(b+"|CM")}
-function qInner(t){return ETP.map(([c,n,msg])=>{const p=BYID[t.id+"|"+c];if(!p)return "";const s=(ST[p.id]&&ST[p.id].s)||"P",lk=!qPre(p.id);return `<div class="sl">${n}</div><div class="seg sq${lk?" lk":""}">${[["C","✓"],["A",'<b class="hf"></b>'],["P","✕"]].map(([k,ic])=>`<button class="q${k} ${s===k&&!lk?"on":""}${RK[k]>RK[s]||!lockOf(p)?" up":""}" data-q="${esc(p.id)}" data-qs="${k}"><i>${ic}</i>${NOME[k]}</button>`).join("")}</div><div class="qm">${lk?msg:ST[p.id]&&ST[p.id].t?meta(p):""}</div>`}).join("")}
+function qPre(id){const b=PSE[id];if(id.endsWith("|PR"))return true;return id.endsWith("|CM")?st(BYID[b])==="C":qOk(b+"|CM")}
+function qInner(t){return ETP.map(([c,n,msg])=>{const p=BYID[t.id+"|"+c];if(!p)return "";const s=(ST[p.id]&&ST[p.id].s)||"P",lk=!qPre(p.id),pr=c==="PR",ax=pr?ANX(t.id):null;return `<div class="sl">${n}</div>${pr?(ax?`<div class="anx">${esc(ax.s)}</div><div class="anxn">${esc(ax.n)}</div>`:PROT.n.length?`<div class="anxn">Sem anexo de protocolo cadastrado</div>`:""):""}<div class="seg sq${lk?" lk":""}${pr?" two":""}">${(pr?[["C","✓"],["P","✕"]]:[["C","✓"],["A",'<b class="hf"></b>'],["P","✕"]]).map(([k,ic])=>`<button class="q${k} ${s===k&&!lk?"on":""}${RK[k]>RK[s]||!lockOf(p)?" up":""}" data-q="${esc(p.id)}" data-qs="${k}"><i>${ic}</i>${NOME[k]}</button>`).join("")}</div><div class="qm">${lk?msg:ST[p.id]&&ST[p.id].t?meta(p):""}</div>`}).join("")}
 function elHtml(t){const e=BYID[ELEM[t.id]];if(!e)return "";return `<div class="el" data-el="${esc(e.id)}"><span>⚠ Montar também o elemento <b>${esc(e.tag)}</b>. O status marcado vale para os dois.</span></div>`}
 const RK={P:0,A:1,C:2};const sobe=(t,k)=>RK[k]>RK[st(t)];
 function lockOf(t){const r=ST[t.id];if(OWN||!r||!r.t)return "";if(Date.now()-r.t>HLIM)return "tempo";if(r.d!==DID)return "outro";return ""}
