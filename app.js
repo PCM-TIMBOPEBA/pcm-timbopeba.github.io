@@ -3,6 +3,10 @@ const ROWS=__D.ROWS;
 const PTS=__D.PTS;
 const GRUPOS=__D.GRUPOS;
 const PROT=__D.PROT||{n:[],s:[],m:{}};
+const EXTRA=((window.__D&&window.__D.EXTRA)||[]).filter(x=>x&&x.id&&!x.excl),XID={};
+EXTRA.forEach(x=>{XID[x.id]=1;if(ROWS.some(r=>r[6]===x.id))return;ROWS.push([x.caixa,x.tag,x.desc,x.disc,"","__c",x.id,x.tag,"sem"]);
+ if(x.anexo){let i=PROT.s.indexOf(x.anexo);if(i<0)i=PROT.n.indexOf(x.anexo);if(i<0){PROT.n.push(x.anexo);PROT.s.push(x.anexo);i=PROT.n.length-1}PROT.m[x.id]=i}
+ if(x.de||x.para){PROT.c=PROT.c||{};PROT.c[x.id]=[x.de||"",x.para||"","",""]}});
 const IMG={};const IMGV="v7";const APP_URL=window.__PWA_URL||"";
 const GS=(fn,...a)=>new Promise((ok,ko)=>{try{google.script.run.withSuccessHandler(ok).withFailureHandler(ko)[fn](...a)}catch(e){ko(e)}});
 const IMGP={};const IMN=k=>(PTS[k]&&PTS[k].img)||k;
@@ -40,6 +44,19 @@ function openCb(id,box){const ov=$("#cb");let h="";if(id){const c=PROT.c[id],t=B
  h=`<div class="cbs"><h4>Para onde vai</h4><button class="nd" data-cbbox="${esc(CBK(c[0]))}">${esc(c[0])}<small>De</small></button><div class="ar"><i></i><div><b>${esc(t.tag)}</b>${sp?`<small>${esc(sp)}</small>`:""}</div></div><button class="nd cur" data-cbbox="${esc(CBK(c[1]))}">${esc(c[1])}<small>Para</small></button><p class="cbn">Toque numa caixa para ver todos os cabos dela.</p></div>`+cbBox(CBK(c[1]),id)+(CBK(c[0])!==CBK(c[1])?cbBox(CBK(c[0]),id):"")}
  else{$("#cbt").innerHTML=`${esc(box)}<small>Cabos que chegam e saem</small>`;h=cbBox(box,null)}
  $("#cbb").innerHTML=h;$("#cbb").scrollTop=0;ov.classList.add("on");document.body.style.overflow="hidden"}
+function xSave(fn){return new Promise(ok=>{try{const r=indexedDB.open("pcm_dados",1);r.onupgradeneeded=()=>r.result.createObjectStore("d");r.onsuccess=()=>{try{fn(window.__D);const tx=r.result.transaction("d","readwrite");tx.objectStore("d").put(window.__D,"dados");tx.oncomplete=()=>ok(1);tx.onerror=()=>ok(0)}catch(e){ok(0)}};r.onerror=()=>ok(0)}catch(e){ok(0)}})}
+function xOpen(){const ds=[...new Set(T.map(t=>t.dc).filter(Boolean))].sort();$("#xtp").textContent=`Caixa ${A}. A tag entra no fim da lista como Pendente, para todos os aparelhos.`;$("#xtc").innerHTML=`<option value="">Escolha</option>`+ds.map(d=>`<option>${esc(d)}</option>`).join("");$("#xta").innerHTML=`<option value="">Sem anexo</option>`+PROT.n.map((n,i)=>`<option value="${esc(PROT.s[i]||n)}">${esc(PROT.s[i]&&PROT.s[i]!==n?PROT.s[i]+" · "+n:n)}</option>`).join("");["#xtg","#xtd","#xtde","#xtpa"].forEach(k=>$(k).value="");$("#xt").classList.add("on")}
+async function xAdd(){const it={caixa:A,tag:$("#xtg").value.trim().toUpperCase(),desc:$("#xtd").value.trim().toUpperCase(),disc:$("#xtc").value,anexo:$("#xta").value,de:$("#xtde").value.trim(),para:$("#xtpa").value.trim()};
+ if(!it.tag||!it.desc||!it.disc){toast("Preencha tag, descrição e disciplina");return}
+ if(T.some(t=>t.k===A&&t.tag.toUpperCase()===it.tag)&&!confirmX(it.tag))return;
+ toast("Gravando na planilha…");let r;try{r=await GS("tagApp",CODE,"put",it,ME)}catch(e){toast("Sem conexão. A tag precisa de internet para ser incluída.");return}
+ if(!r||!r.ok){toast((r&&r.erro)||"Não foi possível incluir");return}
+ await xSave(D0=>{D0.EXTRA=(D0.EXTRA||[]).concat([{...it,id:r.id,excl:false}])});$("#xt").classList.remove("on");toast("Tag incluída");Q=it.tag.toLowerCase();setTimeout(()=>location.reload(),400)}
+let XCF="";function confirmX(tag){if(XCF===tag)return true;XCF=tag;toast("Essa tag já existe nesta caixa. Toque em Adicionar de novo para incluir outra igual.");return false}
+async function xDel(id){if(XCF!=="del|"+id){XCF="del|"+id;toast("Toque de novo para confirmar a exclusão");return}
+ toast("Excluindo…");let r;try{r=await GS("tagApp",CODE,"del",{id},ME)}catch(e){toast("Sem conexão");return}
+ if(!r||!r.ok){toast((r&&r.erro)||"Não foi possível excluir");return}
+ await xSave(D0=>{(D0.EXTRA||[]).forEach(x=>{if(x.id===id)x.excl=true});D0.ROWS=D0.ROWS.filter(r=>r[6]!==id)});toast("Tag excluída");setTimeout(()=>location.reload(),400)}
 function closeCb(){$("#cb").classList.remove("on");document.body.style.overflow=""}
 function goCard(id){const t=BYID[id];if(!t)return;closeCb();A=t.k;G="";F="";D="";Q=t.tag.toLowerCase();$("#q").value=t.tag;LS.set("pcm_chk1_A",A);setView("chk");full();setTimeout(()=>{const el=[...document.querySelectorAll(".it")].find(e=>e.dataset.id===id);if(el){el.scrollIntoView({block:"center"});el.classList.remove("flash");void el.offsetWidth;el.classList.add("flash")}},60)}
 const ANX=id=>{const i=PROT.m[id];return i===undefined?null:{s:PROT.s[i],n:PROT.n[i]}};
@@ -73,12 +90,13 @@ function meta(t){const r=ST[t.id];if(r&&r.t){const d=new Date(r.t);return `${esc
 const okId=x=>typeof x==="string"&&(/^[A-Za-z0-9_-]{8,64}$/.test(x)||/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(x));
 const BLANK="data:image/gif;base64,R0lGODlhAQABAAAAACw=";const fsrc=x=>x.startsWith("data:")?x:(PHC[x]||(needPh(x).catch(()=>{}),BLANK));
 function phHtml(t){const s=st(t),f=((ST[t.id]||{}).f||[]).filter(okId);return f.map((x,i)=>`<button class="thumb ${x.startsWith("data:")?"loc":""}" data-ph="${esc(t.id)}" data-i="${i}"><img data-fid="${esc(x)}" src="${esc(fsrc(x))}" alt="Foto ${esc(t.tag)}" onerror="this.style.opacity=.15"></button>`).join("")+(s==="C"&&f.length<6?`<button class="phb" data-phb="${esc(t.id)}"><span>📷</span>${f.length?"Tirar outra":"Tirar foto"}</button><button class="phb" data-phg="${esc(t.id)}"><span>🖼️</span>Da galeria</button>`:"");}
-function card(t){const s=st(t),r=ST[t.id]||{},o=r.o||"";return `<article class="it s-${s}${lockOf(t)?" lk":""}" id="c-${CSS.escape?CSS.escape(t.id):t.id}" data-id="${esc(t.id)}"><div class="h"><button class="tg" data-loc="${esc(t.id)}">${PTS[t.k]&&PTS[t.k].pts[t.loc]?PIN:""}${esc(t.tag)}${ELEM[t.id]?`<span class="et"> + ${esc(BYID[ELEM[t.id]].tag)}</span>`:""}</button>${DRN(t)?`<span class="drn">DRENO</span>`:""}${t.g!=="__c"?`<span class="gp">${esc(t.g)}</span>`:""}<span class="dc">${esc(t.dc)}</span></div><div class="ds">${esc(t.ds)}</div>${DPH(t)}${elHtml(t)}<div class="sl">Status de montagem</div><div class="seg">${[["C","✓"],["A",'<b class="hf"></b>'],["P","✕"]].map(([k,i])=>`<button class="b${k} ${s===k?"on":""}${RK[k]>RK[s]?" up":""}" data-s="${k}"><i>${i}</i>${NOME[k]}</button>`).join("")}</div><div class="qs">${qInner(t)}</div><div class="ft"><span class="meta">${meta(t)}</span><button class="obb ${o?"has":""}">${o?"Observação ✎":"+ Observação"}</button></div><div class="ph">${phHtml(t)}</div><div class="lkm">${lockMsg(t)}</div><textarea class="ob" maxlength="1000" ${lockOf(t)?"readonly":""} placeholder="Escreva a observação de campo" ${o?"":"hidden"}>${esc(o)}</textarea></article>`}
+function card(t){const s=st(t),r=ST[t.id]||{},o=r.o||"";return `<article class="it s-${s}${lockOf(t)?" lk":""}" id="c-${CSS.escape?CSS.escape(t.id):t.id}" data-id="${esc(t.id)}"><div class="h"><button class="tg" data-loc="${esc(t.id)}">${PTS[t.k]&&PTS[t.k].pts[t.loc]?PIN:""}${esc(t.tag)}${ELEM[t.id]?`<span class="et"> + ${esc(BYID[ELEM[t.id]].tag)}</span>`:""}</button>${DRN(t)?`<span class="drn">DRENO</span>`:""}${XID[t.id]?`<span class="drn xt">NOVA</span>`:""}${t.g!=="__c"?`<span class="gp">${esc(t.g)}</span>`:""}<span class="dc">${esc(t.dc)}</span></div><div class="ds">${esc(t.ds)}</div>${DPH(t)}${elHtml(t)}<div class="sl">Status de montagem</div><div class="seg">${[["C","✓"],["A",'<b class="hf"></b>'],["P","✕"]].map(([k,i])=>`<button class="b${k} ${s===k?"on":""}${RK[k]>RK[s]?" up":""}" data-s="${k}"><i>${i}</i>${NOME[k]}</button>`).join("")}</div><div class="qs">${qInner(t)}</div><div class="ft"><span class="meta">${meta(t)}</span><button class="obb ${o?"has":""}">${o?"Observação ✎":"+ Observação"}</button></div><div class="ph">${phHtml(t)}</div><div class="lkm">${lockMsg(t)}</div>${XID[t.id]&&OWN&&window.__D?`<button class="xdel" data-xdel="${esc(t.id)}">Excluir esta tag incluída</button>`:""}<textarea class="ob" maxlength="1000" ${lockOf(t)?"readonly":""} placeholder="Escreva a observação de campo" ${o?"":"hidden"}>${esc(o)}</textarea></article>`}
 function lista(){
  const q=Q.toLowerCase();
  const l=inA(A).filter(t=>!MAIN[t.id]&&(!G||t.g===G)&&(!F||st(t)===F)&&(!D||t.dc===D)&&(!q||(t.tag+" "+t.ds+" "+(DRN(t)?"dreno ":"")+(ELEM[t.id]?BYID[ELEM[t.id]].tag:"")).toLowerCase().includes(q)));
  $("#qt").textContent=`${l.length} ${l.length===1?"item":"itens"} na lista · ${PTS[A]?"toque na tag para ver no fluxograma":"área sem fluxograma no checklist"}`;
  $("#list").innerHTML=l.length?l.map(card).join(""):`<div class="empty">Nenhum item com esses filtros.</div>`;
+ if(OWN&&window.__D)$("#list").insertAdjacentHTML("beforeend",`<button class="xadd" id="xadd">+ Adicionar tag em ${esc(A)}</button>`);
 }
 function full(){head();discs();lista();}
 function patch(id){if(PSE[id])return patch(PSE[id]);if(MAIN[id])return patch(MAIN[id]);const t=BYID[id];if(!t||t.k!==A)return;const el=[...document.querySelectorAll(".it")].find(e=>e.dataset.id===id);if(!el)return;const s=st(t);el.className="it s-"+s;el.querySelectorAll(".seg button[data-s]").forEach(b=>{b.classList.toggle("on",b.dataset.s===s);b.classList.toggle("up",RK[b.dataset.s]>RK[s])});el.querySelector(".meta").innerHTML=meta(t);const o=(ST[id]||{}).o||"",ta=el.querySelector(".ob");if(document.activeElement!==ta){ta.value=o;if(o)ta.hidden=false}const bb=el.querySelector(".obb");bb.classList.toggle("has",!!o);bb.textContent=o?"Observação ✎":"+ Observação";el.querySelector(".ph").innerHTML=phHtml(t);;el.classList.toggle("lk",!!lockOf(t));el.querySelector(".lkm").innerHTML=lockMsg(t);el.querySelector(".ob").readOnly=!!lockOf(t);const eb=el.querySelector(".el");if(eb)eb.outerHTML=elHtml(t);const qb=el.querySelector(".qs");if(qb)qb.innerHTML=qInner(t);}
@@ -120,6 +138,8 @@ document.addEventListener("click",e=>{
  const qq=e.target.closest("[data-qs]");if(qq){mark(qq.dataset.q,qq.dataset.qs);return}
  const s=e.target.closest(".seg button");if(s){mark(s.closest(".it").dataset.id,s.dataset.s);return}
  const cb=e.target.closest("[data-cb]");if(cb){openCb(cb.dataset.cb);return}
+ if(e.target.closest("#xadd")){xOpen();return}
+ const xd=e.target.closest("[data-xdel]");if(xd){xDel(xd.dataset.xdel);return}
  const l=e.target.closest("[data-loc]");if(l){const lt=BYID[l.dataset.loc];if(lt&&(PROT.c||{})[lt.id]&&!(PTS[lt.k]&&PTS[lt.k].pts[lt.loc])){openCb(lt.id);return}openFl(l.dataset.loc);return}
  const pb=e.target.closest("[data-phb]");if(pb){PHID=pb.dataset.phb;$("#fi").value="";$("#fi").click();return}
  const pg=e.target.closest("[data-phg]");if(pg){PHID=pg.dataset.phg;$("#fg").value="";$("#fg").click();return}
@@ -168,7 +188,7 @@ function openFl(id){
 function withImg(k,cb){const n=IMN(k),f=$("#fli");const done=()=>{IW=f.naturalWidth||3575;IH=f.naturalHeight||2220;cb()};const set=d=>{if(f.src===d&&f.complete&&f.naturalWidth){done();return}f.addEventListener("load",done,{once:true});f.src=d};
  if(IMG[n])set(IMG[n]);else{toast("Carregando fluxograma…");needImg(k).then(set).catch(()=>toast("Sem conexão para carregar o fluxograma"))}}
 $("#fli").onload=()=>{IW=$("#fli").naturalWidth;IH=$("#fli").naturalHeight};
-$("#cbx").onclick=closeCb;$("#cbb").onclick=e=>{const g=e.target.closest("[data-cbgo]");if(g){goCard(g.dataset.cbgo);return}const b=e.target.closest("[data-cbbox]");if(b)openCb(null,b.dataset.cbbox)};
+$("#cbx").onclick=closeCb;$("#xtx").onclick=()=>$("#xt").classList.remove("on");$("#xto").onclick=xAdd;$("#cbb").onclick=e=>{const g=e.target.closest("[data-cbgo]");if(g){goCard(g.dataset.cbgo);return}const b=e.target.closest("[data-cbbox]");if(b)openCb(null,b.dataset.cbbox)};
 $("#flx").onclick=()=>{$("#dots").innerHTML="";$("#fl").classList.remove("on");document.body.style.overflow=""};
 $("#zi").onclick=()=>zoomAt(1.5,stage.clientWidth/2,stage.clientHeight/2,true);
 $("#zo").onclick=()=>zoomAt(1/1.5,stage.clientWidth/2,stage.clientHeight/2,true);
