@@ -31,7 +31,17 @@ let CODE=LS.get("pcm_code","");let OWN=!!CODE;
 const HLIM=72*3600*1000;
 const DRN=t=>/^FV-\d{4}-02$/.test(t.tag);const ELEM={},MAIN={};T.forEach(t=>{const m=/^([FDL])E-(\d{4}-\d{2})$/.exec(t.tag);if(!m)return;const p=T.find(x=>x.k===t.k&&x.tag===m[1]+"IT-"+m[2]);if(p&&!ELEM[p.id]){ELEM[p.id]=t.id;MAIN[t.id]=p.id}});
 const ETP=[["CM","Completação mecânica","Libera após montagem concluída"],["LT","Comissionamento","Libera após completação mecânica concluída"],["PR","Protocolo",""]],PSE={};
-const DPH=t=>{const c=(PROT.c||{})[t.id];return c?`<div class="dp"><span>De</span><b>${esc(c[0])}</b><span>Para</span><b>${esc(c[1])}</b></div>`:""};
+const DPH=t=>{const c=(PROT.c||{})[t.id];return c?`<button class="dp" data-cb="${esc(t.id)}"><span>De</span><b>${esc(c[0])}</b><span>Para</span><b>${esc(c[1])}</b><em>Ver ligação ›</em></button>`:""};
+const CBK=x=>String(x||"").split(" / ")[0].trim().toUpperCase();
+let CBX=null;const cbIdx=()=>{if(CBX)return CBX;CBX={};Object.entries(PROT.c||{}).forEach(([id,c])=>{[[0,"in"],[1,"out"]].forEach(([i])=>{const k=CBK(c[i]);if(k)(CBX[k]=CBX[k]||[]).push(id)})});return CBX};
+function cbItem(id,box,cur){const c=PROT.c[id],t=BYID[id];if(!t)return"";const sai=CBK(c[0])===box,o=sai?c[1]:c[0],sp=[c[2],c[3]].filter(Boolean).join(" · ");return `<button class="cbi${id===cur?" on":""}" data-cbgo="${esc(id)}"><b>${esc(t.tag)}</b><span class="tg2 ${sai?"out":"in"}">${sai?"SAI":"CHEGA"}</span><span class="d">${sai?"para":"de"} ${esc(o)}</span>${sp?`<small>${esc(sp)}</small>`:""}<i class="s-${st(t)}"></i></button>`}
+function cbBox(box,cur){const ids=(cbIdx()[box]||[]);return `<div class="cbs"><h4>Cabos em ${esc(box)} <small>${ids.length}</small></h4><div class="cbl">${ids.map(i=>cbItem(i,box,cur)).join("")}</div></div>`}
+function openCb(id,box){const ov=$("#cb");let h="";if(id){const c=PROT.c[id],t=BYID[id],sp=[c[2],c[3]].filter(Boolean).join(" · ");$("#cbt").innerHTML=`${esc(t.tag)}<small>${esc(t.ds)}</small>`;
+ h=`<div class="cbs"><h4>Para onde vai</h4><button class="nd" data-cbbox="${esc(CBK(c[0]))}">${esc(c[0])}<small>De</small></button><div class="ar"><i></i><div><b>${esc(t.tag)}</b>${sp?`<small>${esc(sp)}</small>`:""}</div></div><button class="nd cur" data-cbbox="${esc(CBK(c[1]))}">${esc(c[1])}<small>Para</small></button><p class="cbn">Toque numa caixa para ver todos os cabos dela.</p></div>`+cbBox(CBK(c[1]),id)+(CBK(c[0])!==CBK(c[1])?cbBox(CBK(c[0]),id):"")}
+ else{$("#cbt").innerHTML=`${esc(box)}<small>Cabos que chegam e saem</small>`;h=cbBox(box,null)}
+ $("#cbb").innerHTML=h;$("#cbb").scrollTop=0;ov.classList.add("on");document.body.style.overflow="hidden"}
+function closeCb(){$("#cb").classList.remove("on");document.body.style.overflow=""}
+function goCard(id){const t=BYID[id];if(!t)return;closeCb();A=t.k;G="";F="";D="";Q=t.tag.toLowerCase();$("#q").value=t.tag;LS.set("pcm_chk1_A",A);setView("chk");full();setTimeout(()=>{const el=[...document.querySelectorAll(".it")].find(e=>e.dataset.id===id);if(el){el.scrollIntoView({block:"center"});el.classList.remove("flash");void el.offsetWidth;el.classList.add("flash")}},60)}
 const ANX=id=>{const i=PROT.m[id];return i===undefined?null:{s:PROT.s[i],n:PROT.n[i]}};
 T.forEach(t=>{if(MAIN[t.id])return;ETP.forEach(([c,n])=>{const id=t.id+"|"+c;BYID[id]={k:t.k,tag:t.tag+" · "+n,ds:"",dc:t.dc,pl:"",g:"__p",id,loc:t.loc,how:t.how};PSE[id]=t.id})});
 const qOk=id=>!!(ST[id]&&ST[id].s==="C");
@@ -109,7 +119,8 @@ document.addEventListener("click",e=>{
  const es=e.target.closest("[data-es]");if(es){mark(es.closest("[data-el]").dataset.el,es.dataset.es);return}
  const qq=e.target.closest("[data-qs]");if(qq){mark(qq.dataset.q,qq.dataset.qs);return}
  const s=e.target.closest(".seg button");if(s){mark(s.closest(".it").dataset.id,s.dataset.s);return}
- const l=e.target.closest("[data-loc]");if(l){openFl(l.dataset.loc);return}
+ const cb=e.target.closest("[data-cb]");if(cb){openCb(cb.dataset.cb);return}
+ const l=e.target.closest("[data-loc]");if(l){const lt=BYID[l.dataset.loc];if(lt&&(PROT.c||{})[lt.id]&&!(PTS[lt.k]&&PTS[lt.k].pts[lt.loc])){openCb(lt.id);return}openFl(l.dataset.loc);return}
  const pb=e.target.closest("[data-phb]");if(pb){PHID=pb.dataset.phb;$("#fi").value="";$("#fi").click();return}
  const pg=e.target.closest("[data-phg]");if(pg){PHID=pg.dataset.phg;$("#fg").value="";$("#fg").click();return}
  const th=e.target.closest("[data-ph]");if(th){openLb(th.dataset.ph,+th.dataset.i);return}
@@ -157,6 +168,7 @@ function openFl(id){
 function withImg(k,cb){const n=IMN(k),f=$("#fli");const done=()=>{IW=f.naturalWidth||3575;IH=f.naturalHeight||2220;cb()};const set=d=>{if(f.src===d&&f.complete&&f.naturalWidth){done();return}f.addEventListener("load",done,{once:true});f.src=d};
  if(IMG[n])set(IMG[n]);else{toast("Carregando fluxograma…");needImg(k).then(set).catch(()=>toast("Sem conexão para carregar o fluxograma"))}}
 $("#fli").onload=()=>{IW=$("#fli").naturalWidth;IH=$("#fli").naturalHeight};
+$("#cbx").onclick=closeCb;$("#cbb").onclick=e=>{const g=e.target.closest("[data-cbgo]");if(g){goCard(g.dataset.cbgo);return}const b=e.target.closest("[data-cbbox]");if(b)openCb(null,b.dataset.cbbox)};
 $("#flx").onclick=()=>{$("#dots").innerHTML="";$("#fl").classList.remove("on");document.body.style.overflow=""};
 $("#zi").onclick=()=>zoomAt(1.5,stage.clientWidth/2,stage.clientHeight/2,true);
 $("#zo").onclick=()=>zoomAt(1/1.5,stage.clientWidth/2,stage.clientHeight/2,true);
